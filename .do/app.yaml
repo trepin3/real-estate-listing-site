@@ -1,0 +1,71 @@
+name: bear-brothers-holdings
+region: nyc
+services:
+  - name: web
+    github:
+      repo: YOUR_GITHUB_USERNAME/bear-brothers-holdings
+      branch: main
+      deploy_on_push: true
+    build_command: npm run build
+    run_command: npm start
+    envs:
+      - key: DATABASE_URL
+        scope: RUN_AND_BUILD_TIME
+        type: SECRET
+      - key: AUTH_SECRET
+        scope: RUN_AND_BUILD_TIME
+        type: SECRET
+      - key: AUTH_URL
+        scope: RUN_AND_BUILD_TIME
+        value: ${APP_URL}
+      - key: DO_SPACES_ACCESS_KEY
+        scope: RUN_AND_BUILD_TIME
+        type: SECRET
+      - key: DO_SPACES_SECRET_KEY
+        scope: RUN_AND_BUILD_TIME
+        type: SECRET
+      - key: DO_SPACES_BUCKET
+        scope: RUN_AND_BUILD_TIME
+        value: bear-brothers-holdings
+      - key: DO_SPACES_ENDPOINT
+        scope: RUN_AND_BUILD_TIME
+        value: https://nyc3.digitaloceanspaces.com
+      - key: DO_SPACES_REGION
+        scope: RUN_AND_BUILD_TIME
+        value: nyc3
+      - key: RESEND_API_KEY
+        scope: RUN_AND_BUILD_TIME
+        type: SECRET
+      - key: NOTIFICATION_EMAIL
+        scope: RUN_AND_BUILD_TIME
+        type: SECRET
+      - key: TWILIO_ACCOUNT_SID
+        scope: RUN_AND_BUILD_TIME
+        type: SECRET
+      - key: TWILIO_AUTH_TOKEN
+        scope: RUN_AND_BUILD_TIME
+        type: SECRET
+      - key: TWILIO_PHONE_NUMBER
+        scope: RUN_AND_BUILD_TIME
+        type: SECRET
+      - key: NOTIFICATION_PHONE_NUMBER
+        scope: RUN_AND_BUILD_TIME
+        type: SECRET
+      - key: NEXT_PUBLIC_PHONE_NUMBER
+        scope: RUN_AND_BUILD_TIME
+        value: "(555) 123-4567"
+      - key: NEXT_PUBLIC_APP_URL
+        scope: RUN_AND_BUILD_TIME
+        value: ${APP_URL}
+    http_port: 3000
+    instance_count: 1
+    instance_size_slug: basic-xxs
+    routes:
+      - path: /
+
+databases:
+  - name: db
+    engine: PG
+    production: true
+    cluster_name: bear-brothers-db
+    version: "15"

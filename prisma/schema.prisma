@@ -1,0 +1,130 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  ADMIN
+  SUPER_ADMIN
+}
+
+enum PropertyType {
+  SINGLE_FAMILY
+  CONDO
+  TOWNHOUSE
+  MULTI_FAMILY
+  LAND
+  COMMERCIAL
+  OTHER
+}
+
+enum PropertyStatus {
+  ACTIVE
+  SOLD
+  DRAFT
+  PENDING
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  passwordHash String
+  name         String?
+  role         UserRole @default(ADMIN)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@map("users")
+}
+
+model Property {
+  id           String         @id @default(cuid())
+  slug         String         @unique
+  title        String
+  description  String         @db.Text
+  price        Decimal        @db.Decimal(12, 2)
+  address      String
+  city         String
+  state        String
+  zipCode      String
+  bedrooms     Int?
+  bathrooms    Decimal?       @db.Decimal(3, 1)
+  squareFeet   Int?
+  lotSize      String?
+  yearBuilt    Int?
+  propertyType PropertyType   @default(SINGLE_FAMILY)
+  status       PropertyStatus @default(ACTIVE)
+  featured     Boolean        @default(false)
+  sortOrder    Int            @default(0)
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+
+  images PropertyImage[]
+  leads  Lead[]
+
+  @@index([status, sortOrder, createdAt])
+  @@index([slug])
+  @@map("properties")
+}
+
+model PropertyImage {
+  id         String   @id @default(cuid())
+  propertyId String
+  url        String
+  altText    String?
+  isPrimary  Boolean  @default(false)
+  sortOrder  Int      @default(0)
+  createdAt  DateTime @default(now())
+
+  property Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+
+  @@index([propertyId, sortOrder])
+  @@map("property_images")
+}
+
+model Lead {
+  id          String   @id @default(cuid())
+  name        String
+  email       String
+  phone       String?
+  message     String?  @db.Text
+  propertyId  String?
+  source      String   @default("website")
+  isContacted Boolean  @default(false)
+  notes       String?  @db.Text
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  property Property? @relation(fields: [propertyId], references: [id], onDelete: SetNull)
+
+  @@index([createdAt])
+  @@index([isContacted])
+  @@index([propertyId])
+  @@map("leads")
+}
+
+model SiteSettings {
+  id           String  @id @default("default")
+  companyName  String  @default("Bear Brothers Holdings LLC")
+  phoneNumber  String  @default("(555) 123-4567")
+  email        String  @default("info@bearbrotherholdings.com")
+  ctaText      String  @default("Interested? Let's Talk!")
+  aboutText    String? @db.Text
+  address      String?
+  facebookUrl  String?
+  instagramUrl String?
+
+  // Notification Settings (editable in admin)
+  notificationEmail String? // Email to receive lead notifications
+  notificationPhone String? // Phone to receive SMS notifications (optional)
+  enableEmailNotifications Boolean @default(true)
+  enableSmsNotifications   Boolean @default(false)
+
+  updatedAt DateTime @updatedAt
+
+  @@map("site_settings")
+}

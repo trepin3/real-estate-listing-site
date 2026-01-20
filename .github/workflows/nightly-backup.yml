@@ -1,0 +1,85 @@
+name: Nightly Database Backup
+
+on:
+  schedule:
+    # Run at 2 AM UTC every day
+    - cron: '0 2 * * *'
+  workflow_dispatch: # Allow manual trigger
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+
+      - name: Install AWS CLI (for S3-compatible storage)
+        run: |
+          curl "https://awscli.amazonaws.com/awscli-exe-linux-x86_64.zip" -o "awscliv2.zip"
+          unzip awscliv2.zip
+          sudo ./aws/install
+
+      - name: Configure AWS CLI for DigitalOcean Spaces
+        run: |
+          aws configure set aws_access_key_id ${{ secrets.DO_SPACES_ACCESS_KEY }}
+          aws configure set aws_secret_access_key ${{ secrets.DO_SPACES_SECRET_KEY }}
+          aws configure set default.region nyc3
+
+      - name: Create database backup
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          # Extract connection details from DATABASE_URL
+          # Format: postgresql://user:password@host:port/database
+          TIMESTAMP=$(date +%Y%m%d_%H%M%S)
+          BACKUP_FILE="backup_${TIMESTAMP}.sql.gz"
+
+          # Create backup using pg_dump and compress
+          pg_dump "$DATABASE_URL" | gzip > "$BACKUP_FILE"
+
+          echo "BACKUP_FILE=$BACKUP_FILE" >> $GITHUB_ENV
+          echo "Backup created: $BACKUP_FILE"
+
+      - name: Upload backup to DigitalOcean Spaces
+        env:
+          DO_SPACES_BUCKET: ${{ secrets.DO_SPACES_BUCKET }}
+          DO_SPACES_ENDPOINT: ${{ secrets.DO_SPACES_ENDPOINT }}
+        run: |
+          aws s3 cp "${{ env.BACKUP_FILE }}" \
+            "s3://${DO_SPACES_BUCKET}/backups/${{ env.BACKUP_FILE }}" \
+            --endpoint-url "${DO_SPACES_ENDPOINT}"
+
+          echo "Backup uploaded to Spaces: backups/${{ env.BACKUP_FILE }}"
+
+      - name: Clean up old backups (keep last 30 days)
+        env:
+          DO_SPACES_BUCKET: ${{ secrets.DO_SPACES_BUCKET }}
+          DO_SPACES_ENDPOINT: ${{ secrets.DO_SPACES_ENDPOINT }}
+        run: |
+          # List and delete backups older than 30 days
+          CUTOFF_DATE=$(date -d "30 days ago" +%Y%m%d)
+
+          aws s3 ls "s3://${DO_SPACES_BUCKET}/backups/" \
+            --endpoint-url "${DO_SPACES_ENDPOINT}" | \
+          while read -r line; do
+            FILE_DATE=$(echo "$line" | awk '{print $4}' | grep -oP '\d{8}' | head -1)
+            FILE_NAME=$(echo "$line" | awk '{print $4}')
+
+            if [[ -n "$FILE_DATE" && "$FILE_DATE" < "$CUTOFF_DATE" ]]; then
+              echo "Deleting old backup: $FILE_NAME"
+              aws s3 rm "s3://${DO_SPACES_BUCKET}/backups/$FILE_NAME" \
+                --endpoint-url "${DO_SPACES_ENDPOINT}"
+            fi
+          done
+
+      - name: Cleanup local files
+        run: rm -f "${{ env.BACKUP_FILE }}"
+
+      - name: Send notification on failure
+        if: failure()
+        run: |
+          echo "Backup failed! Check the workflow logs."
+          # You can add email/Slack notification here
